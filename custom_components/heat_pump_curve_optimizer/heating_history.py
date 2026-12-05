@@ -95,14 +95,19 @@ class HeatingHistory:
         observations: Iterable[tuple[float, str | None]],
         now: float,
     ) -> bool:
-        """Import Recorder observations when they improve stored coverage."""
+        """Import Recorder observations when they improve stored coverage.
+        
+        Initialize with None to ensure first action is treated as a state change,
+        properly capturing all heating/idle transitions from the beginning.
+        """
         existing = self.metrics(entity_id, now, require_full_window=False)
         candidate = HeatingHistory(self.window_seconds)
         start = now - self.window_seconds
         previous_timestamp: float | None = None
         imported = False
+        obs_list = list(observations)
 
-        for raw_timestamp, action in sorted(observations, key=lambda item: item[0]):
+        for raw_timestamp, action in sorted(obs_list, key=lambda item: item[0]):
             timestamp = self._number(raw_timestamp)
             if timestamp is None:
                 continue
@@ -111,15 +116,14 @@ class HeatingHistory:
                 timestamp = max(previous_timestamp, timestamp)
 
             if not imported:
-                action = action if action in VALID_ACTIONS else None
                 candidate._entities[entity_id] = _EntityHistory(
                     timestamp,
-                    action,
-                    timestamp if action == "heating" else None,
+                    None,
+                    None,
                 )
                 imported = True
-            else:
-                candidate.record(entity_id, action, timestamp)
+
+            candidate.record(entity_id, action, timestamp)
             previous_timestamp = timestamp
 
         if not imported:
